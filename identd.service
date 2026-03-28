@@ -8,6 +8,11 @@ ExecStart=/usr/local/bin/identd identuser 0.0.0.0
 Restart=on-failure
 RestartSec=5
 
+# To override username/ips, create /etc/systemd/system/identd.service.d/override.conf:
+#   [Service]
+#   ExecStart=
+#   ExecStart=/usr/local/bin/identd myuser 127.0.0.1 192.168.1.1
+
 # Security hardening
 NoNewPrivileges=true
 PrivateTmp=true
