@@ -1,0 +1,23 @@
+[Unit]
+Description=Identd Server (RFC 1413)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/identd %(ENVIRONMENT_USERNAME) %(ENVIRONMENT_IPS)
+Environment="USERNAME=identuser"
+Environment="IPS=0.0.0.0"
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Security hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/run
+
+[Install]
+WantedBy=multi-user.target

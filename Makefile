@@ -57,4 +57,9 @@ $(BUILD_DIR) $(BIN_DIR):
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 
-.PHONY: all test clean release release-lto
+install: $(SERVER_BIN)
+	install -d -m 755 /usr/local/bin
+	install -m 755 $(SERVER_BIN) /usr/local/bin/identd
+	install -m 644 identd.service /etc/systemd/system/
+
+.PHONY: all test clean release release-lto install
