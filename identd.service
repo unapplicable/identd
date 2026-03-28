@@ -4,13 +4,9 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/identd %(ENVIRONMENT_USERNAME) %(ENVIRONMENT_IPS)
-Environment="USERNAME=identuser"
-Environment="IPS=0.0.0.0"
+ExecStart=/usr/local/bin/identd identuser 0.0.0.0
 Restart=on-failure
 RestartSec=5
-StandardOutput=journal
-StandardError=journal
 
 # Security hardening
 NoNewPrivileges=true
