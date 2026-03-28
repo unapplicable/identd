@@ -1,6 +1,6 @@
 # Makefile for identd (C++)
 
-CXX ?= g++
+CXX ?= clang++
 
 CXXFLAGS_DEBUG = -Wall -Wextra -std=c++14 -g -DLINUX
 CXXFLAGS_RELEASE = -Wall -Wextra -std=c++14 -O2 -march=native -DNDEBUG -DLINUX

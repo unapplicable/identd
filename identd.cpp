@@ -112,6 +112,22 @@ void Identd::logRequest(const std::string& client_ip, int client_port,
               << "response: " << response << std::endl;
 }
 
+void Identd::logError(const std::string& client_ip, int client_port,
+                      const std::string& request, const char* error) {
+    std::cerr << "[" << currentTimestamp() << "] " 
+              << client_ip << ":" << client_port << " -> "
+              << "ERROR: " << error << " | packet: ";
+    for (size_t i = 0; i < request.size() && i < 64; ++i) {
+        unsigned char c = static_cast<unsigned char>(request[i]);
+        if (c >= 32 && c < 127) {
+            std::cerr << c;
+        } else {
+            std::cerr << "\\x" << std::hex << std::setfill('0') << std::setw(2) << (int)c << std::dec;
+        }
+    }
+    std::cerr << std::endl;
+}
+
 void Identd::handleClient(int client_fd, const sockaddr_in& client_addr) {
     char buffer[BUFFER_SIZE];
     
@@ -127,7 +143,7 @@ void Identd::handleClient(int client_fd, const sockaddr_in& client_addr) {
 
     std::string request(buffer, bytes_read);
     
-    IdentRequest req;
+    IdentRequest req{};
     std::string response;
     
     try {
@@ -135,6 +151,7 @@ void Identd::handleClient(int client_fd, const sockaddr_in& client_addr) {
         response = buildResponse(req, config_.username);
     } catch (const std::exception& e) {
         response = "INVALID\r\n";
+        logError(client_ip, client_port, request, e.what());
     }
 
     send(client_fd, response.c_str(), response.length(), 0);

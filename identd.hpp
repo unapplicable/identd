@@ -45,6 +45,8 @@ private:
     void handleClient(int client_fd, const sockaddr_in& client_addr);
     void logRequest(const std::string& client_ip, int client_port,
                    const IdentRequest& req, const std::string& response);
+    void logError(const std::string& client_ip, int client_port,
+                  const std::string& request, const char* error);
 };
 
 std::string trim(const std::string& s);
