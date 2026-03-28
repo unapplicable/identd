@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <array>
+#include <atomic>
 #include <sys/socket.h>
 #include <netinet/in.h>
 
@@ -39,7 +40,7 @@ public:
 private:
     Config config_;
     int server_socket_;
-    bool running_;
+    std::atomic<bool> running_;
 
     int createAndBind();
     void handleClient(int client_fd, const sockaddr_in& client_addr);

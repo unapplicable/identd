@@ -186,6 +186,8 @@ void Identd::start() {
         struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
         int ready = select(server_socket_ + 1, &readfds, nullptr, nullptr, &tv);
         
+        if (!running_) break;
+        
         if (ready < 0) {
             if (errno == EINTR) continue;
             break;
