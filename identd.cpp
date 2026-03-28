@@ -50,7 +50,6 @@ std::string buildResponse(const IdentRequest& req, const std::string& username) 
 
 Identd::Identd(const Config& config) 
     : config_(config)
-    , server_socket_(-1)
     , running_(false) {
     if (config_.username.empty()) {
         throw std::invalid_argument("username cannot be empty");
@@ -68,8 +67,6 @@ Identd::~Identd() {
 }
 
 int Identd::createAndBind() {
-    std::vector<int> sockets;
-    
     for (const auto& ip : config_.ips) {
         if (ip.empty()) {
             continue;
@@ -77,7 +74,7 @@ int Identd::createAndBind() {
         int sock = socket(AF_INET, SOCK_STREAM, 0);
         if (sock < 0) {
             std::cerr << "socket: " << strerror(errno) << std::endl;
-            for (int s : sockets) close(s);
+            for (int s : sockets_) close(s);
             return -1;
         }
 
@@ -93,37 +90,30 @@ int Identd::createAndBind() {
         } else if (inet_pton(AF_INET, ip.c_str(), &addr.sin_addr) <= 0) {
             std::cerr << "Invalid IP address: " << ip << std::endl;
             close(sock);
-            for (int s : sockets) close(s);
+            for (int s : sockets_) close(s);
             return -1;
         }
 
         if (bind(sock, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
             std::cerr << "bind to " << ip << ": " << strerror(errno) << std::endl;
             close(sock);
-            for (int s : sockets) close(s);
+            for (int s : sockets_) close(s);
             return -1;
         }
 
         if (listen(sock, 10) < 0) {
             std::cerr << "listen: " << strerror(errno) << std::endl;
             close(sock);
-            for (int s : sockets) close(s);
+            for (int s : sockets_) close(s);
             return -1;
         }
         
-        sockets.push_back(sock);
+        sockets_.push_back(sock);
     }
 
-    if (sockets.empty()) return -1;
+    if (sockets_.empty()) return -1;
     
-    if (sockets.size() == 1) {
-        server_socket_ = sockets[0];
-        return sockets[0];
-    }
-
-    master_sockets_ = std::move(sockets);
-    server_socket_ = master_sockets_[0];
-    return server_socket_;
+    return sockets_[0];
 }
 
 void Identd::logRequest(const std::string& client_ip, int client_port,
@@ -183,8 +173,7 @@ void Identd::handleClient(int client_fd, const sockaddr_in& client_addr) {
 void Identd::start() {
     signal(SIGPIPE, SIG_IGN);
 
-    server_socket_ = createAndBind();
-    if (server_socket_ < 0) {
+    if (createAndBind() < 0) {
         throw std::runtime_error("failed to create/bind socket");
     }
 
@@ -196,19 +185,12 @@ void Identd::start() {
     }
     std::cerr << "  Username: " << config_.username << std::endl;
 
-    std::vector<int> sockets;
-    if (master_sockets_.empty()) {
-        sockets.push_back(server_socket_);
-    } else {
-        sockets = master_sockets_;
-    }
-
     while (running_) {
         fd_set readfds;
         FD_ZERO(&readfds);
         
         int max_fd = -1;
-        for (int sock : sockets) {
+        for (int sock : sockets_) {
             FD_SET(sock, &readfds);
             if (sock > max_fd) max_fd = sock;
         }
@@ -225,7 +207,7 @@ void Identd::start() {
 
         if (ready == 0) continue;
 
-        for (int sock : sockets) {
+        for (int sock : sockets_) {
             if (FD_ISSET(sock, &readfds)) {
                 struct sockaddr_in client_addr;
                 socklen_t client_len = sizeof(client_addr);
@@ -239,28 +221,18 @@ void Identd::start() {
         }
     }
 
-    for (int sock : master_sockets_) {
+    for (int sock : sockets_) {
         close(sock);
     }
-    master_sockets_.clear();
-    
-    if (server_socket_ >= 0) {
-        close(server_socket_);
-        server_socket_ = -1;
-    }
+    sockets_.clear();
 }
 
 void Identd::stop() {
     running_ = false;
-    for (int sock : master_sockets_) {
+    for (int sock : sockets_) {
         close(sock);
     }
-    master_sockets_.clear();
-    
-    if (server_socket_ >= 0) {
-        close(server_socket_);
-        server_socket_ = -1;
-    }
+    sockets_.clear();
 }
 
 std::string trim(const std::string& s) {

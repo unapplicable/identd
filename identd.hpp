@@ -39,8 +39,7 @@ public:
 
 private:
     Config config_;
-    int server_socket_;
-    std::vector<int> master_sockets_;
+    std::vector<int> sockets_;
     std::atomic<bool> running_;
 
     int createAndBind();
