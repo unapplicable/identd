@@ -162,8 +162,6 @@ void Identd::handleClient(int client_fd, const sockaddr_in& client_addr) {
 
 void Identd::start() {
     signal(SIGPIPE, SIG_IGN);
-    signal(SIGINT, SIG_IGN);
-    signal(SIGTERM, SIG_IGN);
 
     server_socket_ = createAndBind();
     if (server_socket_ < 0) {
@@ -215,6 +213,10 @@ void Identd::start() {
 
 void Identd::stop() {
     running_ = false;
+    if (server_socket_ >= 0) {
+        close(server_socket_);
+        server_socket_ = -1;
+    }
 }
 
 std::string trim(const std::string& s) {
