@@ -17,7 +17,9 @@ int main(int argc, char* argv[]) {
     config.username = argv[1];
 
     for (int i = 2; i < argc; i++) {
-        config.ips.push_back(argv[i]);
+        if (argv[i] && argv[i][0] != '\0') {
+            config.ips.push_back(argv[i]);
+        }
     }
 
     if (config.ips.empty()) {

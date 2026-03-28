@@ -68,16 +68,22 @@ Identd::~Identd() {
 }
 
 int Identd::createAndBind() {
-    int sock = socket(AF_INET, SOCK_STREAM, 0);
-    if (sock < 0) {
-        std::cerr << "socket: " << strerror(errno) << std::endl;
-        return -1;
-    }
-
-    int opt = 1;
-    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-
+    std::vector<int> sockets;
+    
     for (const auto& ip : config_.ips) {
+        if (ip.empty()) {
+            continue;
+        }
+        int sock = socket(AF_INET, SOCK_STREAM, 0);
+        if (sock < 0) {
+            std::cerr << "socket: " << strerror(errno) << std::endl;
+            for (int s : sockets) close(s);
+            return -1;
+        }
+
+        int opt = 1;
+        setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
         struct sockaddr_in addr{};
         addr.sin_family = AF_INET;
         addr.sin_port = htons(config_.port);
@@ -87,23 +93,37 @@ int Identd::createAndBind() {
         } else if (inet_pton(AF_INET, ip.c_str(), &addr.sin_addr) <= 0) {
             std::cerr << "Invalid IP address: " << ip << std::endl;
             close(sock);
+            for (int s : sockets) close(s);
             return -1;
         }
 
         if (bind(sock, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
             std::cerr << "bind to " << ip << ": " << strerror(errno) << std::endl;
             close(sock);
+            for (int s : sockets) close(s);
             return -1;
         }
+
+        if (listen(sock, 10) < 0) {
+            std::cerr << "listen: " << strerror(errno) << std::endl;
+            close(sock);
+            for (int s : sockets) close(s);
+            return -1;
+        }
+        
+        sockets.push_back(sock);
     }
 
-    if (listen(sock, 10) < 0) {
-        std::cerr << "listen: " << strerror(errno) << std::endl;
-        close(sock);
-        return -1;
+    if (sockets.empty()) return -1;
+    
+    if (sockets.size() == 1) {
+        server_socket_ = sockets[0];
+        return sockets[0];
     }
 
-    return sock;
+    master_sockets_ = std::move(sockets);
+    server_socket_ = master_sockets_[0];
+    return server_socket_;
 }
 
 void Identd::logRequest(const std::string& client_ip, int client_port,
@@ -176,13 +196,25 @@ void Identd::start() {
     }
     std::cerr << "  Username: " << config_.username << std::endl;
 
+    std::vector<int> sockets;
+    if (master_sockets_.empty()) {
+        sockets.push_back(server_socket_);
+    } else {
+        sockets = master_sockets_;
+    }
+
     while (running_) {
         fd_set readfds;
         FD_ZERO(&readfds);
-        FD_SET(server_socket_, &readfds);
+        
+        int max_fd = -1;
+        for (int sock : sockets) {
+            FD_SET(sock, &readfds);
+            if (sock > max_fd) max_fd = sock;
+        }
 
         struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
-        int ready = select(server_socket_ + 1, &readfds, nullptr, nullptr, &tv);
+        int ready = select(max_fd + 1, &readfds, nullptr, nullptr, &tv);
         
         if (!running_) break;
         
@@ -193,26 +225,38 @@ void Identd::start() {
 
         if (ready == 0) continue;
 
-        struct sockaddr_in client_addr;
-        socklen_t client_len = sizeof(client_addr);
-        int client_fd = accept(server_socket_, (struct sockaddr*)&client_addr, &client_len);
-        
-        if (client_fd < 0) {
-            if (errno == EINTR || errno == EAGAIN) continue;
-            std::cerr << "accept: " << strerror(errno) << std::endl;
-            continue;
+        for (int sock : sockets) {
+            if (FD_ISSET(sock, &readfds)) {
+                struct sockaddr_in client_addr;
+                socklen_t client_len = sizeof(client_addr);
+                int client_fd = accept(sock, (struct sockaddr*)&client_addr, &client_len);
+                
+                if (client_fd >= 0) {
+                    handleClient(client_fd, client_addr);
+                    close(client_fd);
+                }
+            }
         }
-
-        handleClient(client_fd, client_addr);
-        close(client_fd);
     }
 
-    close(server_socket_);
-    server_socket_ = -1;
+    for (int sock : master_sockets_) {
+        close(sock);
+    }
+    master_sockets_.clear();
+    
+    if (server_socket_ >= 0) {
+        close(server_socket_);
+        server_socket_ = -1;
+    }
 }
 
 void Identd::stop() {
     running_ = false;
+    for (int sock : master_sockets_) {
+        close(sock);
+    }
+    master_sockets_.clear();
+    
     if (server_socket_ >= 0) {
         close(server_socket_);
         server_socket_ = -1;
