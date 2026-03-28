@@ -82,7 +82,9 @@ int Identd::createAndBind() {
         addr.sin_family = AF_INET;
         addr.sin_port = htons(config_.port);
         
-        if (inet_pton(AF_INET, ip.c_str(), &addr.sin_addr) <= 0) {
+        if (ip == "0.0.0.0") {
+            addr.sin_addr.s_addr = INADDR_ANY;
+        } else if (inet_pton(AF_INET, ip.c_str(), &addr.sin_addr) <= 0) {
             std::cerr << "Invalid IP address: " << ip << std::endl;
             close(sock);
             return -1;
