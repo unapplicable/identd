@@ -14,3 +14,4 @@ identd_test
 .DS_Store
 *.swp
 *~
+identd.service.d/
