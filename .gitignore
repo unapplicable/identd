@@ -1,0 +1,16 @@
+# Build artifacts
+bin/
+build/
+*.o
+*.a
+*.so
+*.dylib
+
+# Executables
+identd
+identd_test
+
+# OS files
+.DS_Store
+*.swp
+*~
